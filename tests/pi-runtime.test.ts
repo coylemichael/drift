@@ -1164,3 +1164,14 @@ test("actual pi-acp loads the package and publishes tracked artifacts without ex
   assert.ok((await git(f.repo, ["ls-files", "--others", "--exclude-standard"])).includes(completed.completed.path));
   assert.equal(await git(f.repo, ["diff", "--cached", "--name-only"]), "");
 });
+
+test("actual Pi: Drift bookkeeping is never the newest user-role input after a tool result", { skip: !piPresent, timeout: 60_000 }, async (t) => {
+  const f = await fixture(t); const client = f.rpc();
+  await client.prompt("WORKTREE_STATUS");
+  const afterTool = f.requests.find((request) => (request.messages ?? []).some((message: any) => message.role === "tool"));
+  assert.ok(afterTool, "no request followed the tool result");
+  const last = afterTool.messages.at(-1);
+  assert.equal(last.role, "tool", `the request after a tool result ends with a ${last.role} message: ${JSON.stringify(last.content).slice(0, 200)}`);
+  const drift = afterTool.messages.filter((message: any) => message.role === "user" && /Drift (lifecycle is managed|is recording this session)/.test(JSON.stringify(message.content)));
+  assert.equal(drift.length, 0, "Drift bookkeeping reached the model as a user message");
+});
