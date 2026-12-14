@@ -134,7 +134,7 @@ async function fixture(t: any, broken = false) {
     if (requests.length > 40) { response.writeHead(500); response.end("Fixture request limit"); return; }
     const messages = payload.messages ?? [];
     const text = (message: any) => typeof message.content === "string" ? message.content : (message.content ?? []).map((part: any) => part.text ?? "").join("\n");
-    // Lifecycle context arrives as an injected user-role message on every tier; it is never the scripted marker.
+    // Guards the scripted marker against any lifecycle text that reaches a user message.
     const lifecycle = (value: string) => value.includes("Drift lifecycle is managed by the Pi extension") || value.includes("Drift is recording this session silently") || value.includes("Drift is inactive:");
     const user = messages.findLastIndex((message: any) => message.role === "user" && !lifecycle(text(message)));
     const marker = user >= 0 ? text(messages[user]) : "";
@@ -1163,4 +1163,15 @@ test("actual pi-acp loads the package and publishes tracked artifacts without ex
   assert.equal(await fs.readFile(join(f.repo, ".gitignore"), "utf8"), "logs/*\n");
   assert.ok((await git(f.repo, ["ls-files", "--others", "--exclude-standard"])).includes(completed.completed.path));
   assert.equal(await git(f.repo, ["diff", "--cached", "--name-only"]), "");
+});
+
+test("actual Pi: Drift bookkeeping is never the newest user-role input after a tool result", { skip: !piPresent, timeout: 60_000 }, async (t) => {
+  const f = await fixture(t); const client = f.rpc();
+  await client.prompt("WORKTREE_STATUS");
+  const afterTool = f.requests.find((request) => (request.messages ?? []).some((message: any) => message.role === "tool"));
+  assert.ok(afterTool, "no request followed the tool result");
+  const last = afterTool.messages.at(-1);
+  assert.equal(last.role, "tool", `the request after a tool result ends with a ${last.role} message: ${JSON.stringify(last.content).slice(0, 200)}`);
+  const drift = afterTool.messages.filter((message: any) => message.role === "user" && /Drift (lifecycle is managed|is recording this session)/.test(JSON.stringify(message.content)));
+  assert.equal(drift.length, 0, "Drift bookkeeping reached the model as a user message");
 });

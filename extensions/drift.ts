@@ -32,7 +32,6 @@ export default function drift(pi: ExtensionAPI) {
       return { action: "transform", text: `/skill:drift ${match[1] ?? ""}`.trim() };
     }
   });
-  registerSkillBinding(pi);
   registerPiVersionNotice(pi);
   let key = "";
   let ready: Promise<Records | undefined> | undefined;
@@ -409,9 +408,12 @@ export default function drift(pi: ExtensionAPI) {
     return { action: "handled" };
   });
 
-  pi.on("before_agent_start", async (_event, ctx) => {
+  // Lifecycle state goes in a system-prompt section, built once per run. Pi sends custom messages to the model
+  // as user-role text, so a context-hook message read as new user input after every tool result.
+  pi.on("before_agent_start", async (event, ctx) => {
     try {
       await exclusive(async () => (await store(ctx))?.beginTurn());
+      event.systemPromptOptions.sections.drift = await lifecycle(ctx);
     } catch (error) {
       if (error instanceof WorktreeScopeError) reportScope(error, ctx);
       else {
@@ -421,6 +423,24 @@ export default function drift(pi: ExtensionAPI) {
       }
     }
   });
+
+  async function lifecycle(ctx: ExtensionContext): Promise<string> {
+    const records = await store(ctx);
+    if (failure) throw new Error(failure);
+    if (!records) return "Drift is inactive: Pi's working directory is not inside a Git repository. No action is needed; do not guess a nested repository or claim a measured baseline. Drift attaches automatically if a repository appears here; portable skill instructions remain available.";
+    const record = await records.read();
+    if (!record.engaged && !record.pending && !record.completed) return records.contextQuiet();
+    let content = await records.context();
+    content += `\nPi working directory (unchanged): ${ctx.cwd}. If you create or are assigned a linked worktree and will work there, call drift_worktree adopt with its root as a separate tool call; the current one needs no adoption. Do not hand-write managed artifacts to bypass a destination or policy mismatch.`;
+    try {
+      await records.effectiveRepo(); // A scope failure blocks publication; say so here rather than at the tool call.
+    } catch (error) {
+      if (!(error instanceof WorktreeScopeError)) throw error;
+      content += "\nPublication and measurement are blocked, not independent investigation. Use drift_worktree status/adopt for explicit recovery; no fallback to main.";
+      reportScope(error, ctx);
+    }
+    return content;
+  }
 
   // A handoff is the only clean way into a fresh window, so ask for one in both modes, well before Pi's
   // compaction threshold, so a single large tool result cannot overflow the window first.
@@ -451,49 +471,21 @@ export default function drift(pi: ExtensionAPI) {
       if (handoffRequested) return;
       handoffRequested = true;
       pi.sendUserMessage(`Drift: ${note.trim()}`, { deliverAs: "steer" });
-    } catch { /* the per-request context note still applies */ }
+    } catch { /* a failed nudge must not break the turn */ }
   });
 
-  pi.on("context", async (event, ctx) => {
-    let content: string;
+  // Refuse every request while the record is unusable. Returns nothing: the conversation is not Drift's to edit.
+  pi.on("context", async (_event, ctx) => {
     try {
       const records = await store(ctx);
       if (failure) throw new Error(failure);
-      if (!records) {
-        content = "Drift is inactive: Pi's working directory is not inside a Git repository. No action is needed; do not guess a nested repository or claim a measured baseline. Drift attaches automatically if a repository appears here; portable skill instructions remain available.";
-      } else {
-        const record = await records.read();
-        if (!record.engaged && !record.pending && !record.completed) {
-          content = await records.contextQuiet();
-        } else {
-          content = await records.context();
-          content += `\nPi working directory (unchanged): ${ctx.cwd}. Only when assigned a different linked worktree, call drift_worktree adopt with its root as a separate tool call; the current one needs no adoption. Do not hand-write managed artifacts to bypass a destination or policy mismatch.`;
-          try {
-            await records.effectiveRepo(); // A scope failure blocks publication; say so here rather than at the tool call.
-          } catch (error) {
-            if (!(error instanceof WorktreeScopeError)) throw error;
-            content += "\nPublication and measurement are blocked, not independent investigation. Use drift_worktree status/adopt for explicit recovery; no fallback to main.";
-            reportScope(error, ctx);
-          }
-        }
-        content += await handoffNudge(ctx, records).catch(() => "");
-      }
+      await records?.read();
     } catch (error) {
       failure = errorText(error);
       report(failure, ctx);
       // Do not await abort from inside the running loop: it waits for that loop to settle.
       ctx.abort();
-      content = `Drift recording failed: ${failure}. Do not claim a valid record or publish artifacts. Fix the cause and reload.`;
     }
-    // An unchanged context keeps its place and timestamp; replacing it every turn would present old bookkeeping as news.
-    const previous = event.messages.find((message) => message.role === "custom" && message.customType === "drift-context");
-    if (previous?.role === "custom" && previous.content === content) return;
-    return {
-      messages: [
-        ...event.messages.filter((message) => !(message.role === "custom" && message.customType === "drift-context")),
-        { role: "custom" as const, customType: "drift-context", content, display: false, timestamp: Date.now() },
-      ],
-    };
   });
 
   pi.on("tool_call", async (_event, ctx) => {
@@ -642,4 +634,6 @@ export default function drift(pi: ExtensionAPI) {
     },
   });
 
+  // Registered last: its before_agent_start forces the rendered prompt, which must already hold the drift section.
+  registerSkillBinding(pi);
 }
