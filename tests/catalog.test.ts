@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { artifactLifecycle, git, python, readArtifactCatalog, Records, run } from "../lib/state.ts";
+import { artifactLifecycle, git, python, readArtifactCatalog, Records, run, supersessionNote } from "../lib/state.ts";
 import { pickup } from "../lib/pickup.ts";
 
 const builder = fileURLToPath(new URL("../scripts/build-index.py", import.meta.url));
@@ -92,10 +92,9 @@ test("successor metadata and completion status are read live without rewriting t
     assert.equal(catalog.dated[0].superseded_by, successor);
     assert.equal(catalog.dated[1].superseded_by, null);
     assert.equal(catalog.dated[2].superseded_by, null);
-    const context = await store.context();
-    assert.match(context, /status: "complete"/);
-    assert.ok(context.includes(`\`drift/${old}\` superseded by \`${successor}\``));
-    assert.match(context, /status: "superseded";.*replacement not recorded/);
+    assert.deepEqual(catalog.dated.map((entry) => entry.status), ["superseded", "complete", "superseded"]);
+    assert.ok((await supersessionNote(repo, `drift/${old}`, catalog.dated[0].superseded_by)).includes(`\`drift/${old}\` superseded by \`${successor}\``));
+    assert.match(await supersessionNote(repo, "drift/feature/003-plan-legacy.md", catalog.dated[2].superseded_by), /replacement not recorded/);
     assert.equal(await run(await python(), ["-I", builder, join(repo, "drift"), "--stdout"], repo), timeline);
     assert.equal(await fs.readFile(file, "utf8"), text);
   }
@@ -130,16 +129,15 @@ test("recent lifecycle context stays bounded across 500 raw files and ignores an
   const index = join(repo, "drift", "INDEX.md");
   const stale = "STALE_VIEW_MUST_NOT_BE_USED\n".repeat(25_000);
   await fs.writeFile(index, stale);
-  const context = await store.context();
-  const rows = context.split("\n").filter((line) => /^\| \d+ \|/.test(line));
+  const { dated, undated } = await readArtifactCatalog(repo);
+  const rows = dated.slice(-8).map((entry) => entry.row!);
   assert.equal(rows.length, 8);
-  assert.ok(rows.every((row) => row.length <= 600));
   assert.match(rows[0], /493-handoff-task/);
-  assert.doesNotMatch(context, /STALE_VIEW|001-handoff-task|492-handoff-task/);
-  assert.match(context, /1 artifact\(s\) have no parsable date/);
+  assert.equal(undated.length, 1);
+  // The lifecycle text carries no catalog rows and never reads a leftover INDEX.md.
+  assert.doesNotMatch(await store.context(), /STALE_VIEW|handoff-task|Recent project artifacts/);
   assert.equal(await fs.readFile(index, "utf8"), stale);
   await fs.unlink(index);
-  assert.match(await store.context(), /Recent project artifacts/);
   await assert.rejects(fs.stat(index), { code: "ENOENT" });
   await assert.rejects(fs.stat(join(repo, "drift", ".publish.lock")), { code: "ENOENT" });
 });
@@ -156,8 +154,6 @@ test("raw read failures surface honestly, never falling back to a leftover INDEX
   const result = await pickup(repo, "");
   assert.match(result.text, /raw artifact discovery failed/);
   assert.doesNotMatch(result.text, /has no Drift artifacts|Execute the Drift plan/);
-  assert.match(await store.context(), /Recent artifact discovery unavailable/);
-  assert.doesNotMatch(await store.context(), /Recent project artifacts \(/);
   assert.match(await fs.readFile(index, "utf8"), /\[older\]/);
   await assert.rejects(readArtifactCatalog(repo, process.execPath), /failed/); // Interpreter failure is not empty data.
 });

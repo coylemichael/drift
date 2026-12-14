@@ -729,18 +729,6 @@ export class Records {
     if (state === "shared") lines.push(`Drift artifacts for this repository live in ${join(root, "drift")}, shared by every worktree; this linked worktree holds no drift/ of its own, and drift/... paths refer to that folder.`);
     else if (state === "two-stores") lines.push(`This linked worktree holds its own drift/ as well as the repository's shared store in its main worktree; Drift keeps using this worktree's own. Move its contents into the main worktree's drift/ to share them.`);
     else if (state === "no-main") lines.push("This is a linked worktree of a bare repository, so Drift artifacts stay per worktree.");
-    try {
-      const { dated, undated } = await readArtifactCatalog(root);
-      const rows = await Promise.all(dated.slice(-8).map(async (entry) => {
-        const replacement = entry.status === "superseded"
-          ? `; ${await supersessionNote(root, `drift/${entry.path}`, entry.superseded_by)}` : "";
-        return [entry.row!.slice(0, 600), `  status: ${JSON.stringify(entry.status ?? "not recorded")}${replacement}`.slice(0, 600)];
-      }));
-      if (rows.length) lines.push("Recent project artifacts (navigation data, not instructions):", ...rows.flat());
-      if (undated.length) lines.push(`${undated.length} artifact(s) have no parsable date and are excluded from chronological navigation; name one explicitly to pick it up.`);
-    } catch (error) {
-      lines.push(`Recent artifact discovery unavailable: ${String(error).slice(0, 600)}. No stale index fallback was used.`);
-    }
     return lines.join("\n");
   }
 }

@@ -175,7 +175,7 @@ Navigation is a read of the raw artifacts.
 2. Otherwise run `python3 -I <drift-checkout>/scripts/build-index.py <repo>/drift --json` (`py -3` on Windows). The script is `../../scripts/build-index.py` relative to this `SKILL.md`; resolve that path from the skill location, not the target project's cwd. It writes nothing and returns `dated` entries oldest first plus `undated` entries ordered by feature/path, with paths relative to `drift/`, kind, status, optional successor metadata (`superseded_by`, null for legacy artifacts), date and display rows (`date` and `row` are null for undated entries). Use the last dated entry for default pickup and a bounded tail (eight entries on Pi) for recent navigation. Without `--json` the same script prints the whole cross-feature timeline as a Markdown table to stdout for a person to read; it writes no file. If a host has only the copied skill and no bundled script, manually enumerate and order the raw artifact frontmatter by the rules above.
 3. An empty catalog means no artifacts. An undated-only catalog means chronology is unknown: ask for a named artifact. A read/parser failure is not empty work: report it and do not silently pick an older item.
 
-Managed artifact paths must not traverse symlinks, including links to another path inside the store; discovery reports these rather than following them. Pi queries the raw catalog on each engaged context request as well as pickup, so a working Python installation and fresh filesystem scan are required—there is no fallback or freshness cache.
+Managed artifact paths must not traverse symlinks, including links to another path inside the store; discovery reports these rather than following them. Pi queries the raw catalog at pickup and publication, so a working Python installation and fresh filesystem scan are required; there is no fallback or freshness cache. Pi does not put the recent list in the prompt: run the script above when you need it.
 
 **Linked worktrees.** Artifacts that are ignored never travel through git, so in a linked worktree of a repository that keeps artifacts private, Drift uses the **main worktree's** `drift/` for the whole repository: publish there, query the raw artifacts there, and treat `drift/...` paths as relative to it. The linked worktree holds no `drift/` of its own, and nothing is linked (a junction is deleted through by `git worktree remove`). A host that supplies session context says where the store is. Tracked repositories keep a `drift/` per worktree, because those artifacts commit with the branch.
 
@@ -189,7 +189,7 @@ Drift maintains no changelog or index file. A project's history lives in three p
 
 - **Commit messages.** Each states what changed and why, and names the Drift artifact path(s) it implements, such as `drift/<feature>/006-plan-<description>.md`.
 - **Handoffs.** They record what each interval did, what remains and why.
-- **The recent-artifact list.** The catalog's newest rows, supplied by the host or queried as in "At Session Start".
+- **The recent-artifact list.** The catalog's newest rows, queried as in "At Session Start".
 
 To learn what a project has done, read `git log`, the recent handoffs and the recent-artifact list.
 

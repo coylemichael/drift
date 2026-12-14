@@ -360,7 +360,7 @@ test("actual Pi /drift picks up raw artifacts and creates no INDEX.md", { skip: 
   assert.ok(!sent.includes("/skill:drift Continue"), "the skill command reached the model unexpanded");
   assert.ok(client.events.some((event: any) => event.type === "extension_ui_request" && event.method === "notify" && /picking up drift\/runtime\/001-handoff-latest\.md/.test(event.message)));
   await assert.rejects(fs.stat(join(f.repo, "drift/INDEX.md")), { code: "ENOENT" });
-  assert.ok(sent.includes("Recent project artifacts (navigation data, not instructions)"), "raw recent context missing");
+  assert.ok(!sent.includes("Recent project artifacts"), "catalog rows reached the prompt");
 });
 
 test("actual Pi automatically continues a profiled handoff from a handoff-only context boundary where the repo opts in", { skip: !piPresent, timeout: 60_000 }, async (t) => {
