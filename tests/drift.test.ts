@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { artifactStore, atomicWrite, delta, driftConfig, fingerprint, git, mainWorktree, python, readArtifactCatalog, Records, run, safePath, setAutoContinue, withLock } from "../lib/state.ts";
 import { pickup } from "../lib/pickup.ts";
-import { hasArtifacts, publish, setArtifactTracking } from "../lib/artifacts.ts";
+import { publish, setArtifactTracking } from "../lib/artifacts.ts";
 import type { ArtifactInput } from "../lib/artifacts.ts";
 import { describeProfile, loadModelProfiles, modelProfileSources, planTargetWarning, readHandoffRoute } from "../lib/routing.ts";
 
@@ -79,17 +79,6 @@ test("a record written by a version with salience tiers still reads, and a fabri
   raw.engaged = { at: "around lunchtime", reason: "estimated" };
   await fs.writeFile(a.file, JSON.stringify(raw) + "\n");
   await assert.rejects(a.read(), /Invalid or mismatched Drift record/);
-});
-
-test("hasArtifacts detects only conventional artifacts in the store", async (t) => {
-  const { repo } = await fixture(t);
-  assert.equal(await hasArtifacts(repo), false);
-  await fs.mkdir(join(repo, "drift/notes"), { recursive: true });
-  await fs.writeFile(join(repo, "drift/INDEX.md"), "placeholder\n");
-  await fs.writeFile(join(repo, "drift/notes/scratch.md"), "not an artifact\n");
-  assert.equal(await hasArtifacts(repo), false);
-  await fs.writeFile(join(repo, "drift/notes/001-research-topic.md"), "## Research Question\nFixture.\n");
-  assert.equal(await hasArtifacts(repo), true);
 });
 
 test("distinct Pi sessions and fork identities never adopt or complete another record", async (t) => {
