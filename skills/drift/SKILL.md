@@ -219,7 +219,7 @@ Two further rules:
 
 ## Session Records
 
-A host may establish a measured record of the current work interval before work starts and supply its path and baseline in context: when the interval began, the starting branch and commit, and a fingerprint of the working tree. When one is supplied, use it for `session_started` and to separate this interval's changes from inherited ones; a Git diff can include other threads' work. Never delete a host's record or conversation log, never substitute another thread's baseline, and never treat a failed publication as completion.
+A host may establish a measured record of the current work interval before work starts and supply its path in context: when the interval began and the starting branch and commit. When one is supplied, use it for `session_started` and to separate this interval's changes from inherited ones; a Git diff can include other threads' work. Never delete a host's record or conversation log, never substitute another thread's record, and never treat a failed publication as completion.
 
 A skill cannot run at session start by itself. Without a supplied record, omit `session_started` rather than estimating it. The manual artifact workflow works without lifecycle automation. See `handoff.md` for how to distinguish original measurements from a later reconstruction.
 

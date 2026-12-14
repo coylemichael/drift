@@ -106,7 +106,7 @@ export default function drift(pi: ExtensionAPI) {
   }
 
 
-  /** Session-start preparation for the active root, before the record measures its baseline. Never blocks recording. */
+  /** Session-start preparation for the active root, before the record reads its start commit. Never blocks recording. */
   async function prepareSession(repo: string, ctx: ExtensionContext) {
     try {
       // Where drift/ lives is also stated in every turn's context; the notice is for the first sight of an odd layout.
@@ -130,20 +130,6 @@ export default function drift(pi: ExtensionAPI) {
     if (ctx?.mode === "rpc" && uiReported !== message) {
       ctx.ui.notify(content, "error");
       uiReported = message;
-    }
-  }
-
-  async function checkpoint(reason: string, ctx: ExtensionContext) {
-    try {
-      await exclusive(async () => {
-        const records = await store(ctx);
-        if (!records) return;
-        await records.checkpoint(reason);
-      });
-    }
-    catch (error) {
-      if (error instanceof WorktreeScopeError) reportScope(error, ctx);
-      else { failure = errorText(error); report(failure, ctx); }
     }
   }
 
@@ -393,7 +379,7 @@ export default function drift(pi: ExtensionAPI) {
   async function lifecycle(ctx: ExtensionContext): Promise<string> {
     const records = await store(ctx);
     if (failure) throw new Error(failure);
-    if (!records) return "Drift is inactive: Pi's working directory is not inside a Git repository. No action is needed; do not guess a nested repository or claim a measured baseline. Drift attaches automatically if a repository appears here; portable skill instructions remain available.";
+    if (!records) return "Drift is inactive: Pi's working directory is not inside a Git repository. No action is needed; do not guess a nested repository or claim a measured start. Drift attaches automatically if a repository appears here; portable skill instructions remain available.";
     let content = await records.context();
     content += `\nPi working directory (unchanged): ${ctx.cwd}. If you create or are assigned a linked worktree and will work there, call drift_worktree adopt with its root as a separate tool call; the current one needs no adoption. Do not hand-write managed artifacts to bypass a destination or policy mismatch.`;
     try {
@@ -466,7 +452,7 @@ export default function drift(pi: ExtensionAPI) {
       await (await store(ctx))?.read();
       if (failure) throw new Error(failure);
     } catch (error) {
-      return { block: true, terminate: true, reason: `Drift initialization/checkpoint failure: ${String(error)}` };
+      return { block: true, terminate: true, reason: `Drift initialization failure: ${String(error)}` };
     }
   });
 
@@ -498,7 +484,6 @@ export default function drift(pi: ExtensionAPI) {
   });
 
   pi.on("agent_settled", async (_event, ctx) => {
-    await checkpoint("settled", ctx);
     const artifact = pendingContinuationPath;
     if (!artifact || continuationQueued) return;
     if (boundaryAppended !== artifact) {
@@ -515,7 +500,6 @@ export default function drift(pi: ExtensionAPI) {
       ctx.ui.notify(`Automatic Drift continuation could not be queued: ${errorText(error)}. Run /drift ${artifact} to pick it up on the model you have selected; its artifact and record are retained.`, "error");
     });
   });
-  pi.on("session_shutdown", async (event, ctx) => checkpoint(`detach:${event.reason}`, ctx));
 
   pi.registerCommand("drift-worktree", {
     description: "Show Drift's active worktree, or adopt an existing worktree of this repository (Pi's cwd stays unchanged)",

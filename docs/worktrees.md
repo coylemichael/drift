@@ -19,16 +19,16 @@ What adoption accepts and does:
   (same Git common directory). Other clones, submodules, subdirectories and
   missing paths are rejected. Drift never creates, rebases or repairs a
   worktree, and never edits its policy; the target's own (branch-local)
-  `.drift.json` applies. Session-start preparation runs before the new baseline;
+  `.drift.json` applies. Session-start preparation runs before the new interval starts;
   tracking opt-in and ignore rules are not changed.
 - **When:** as the sole call in its tool-call batch, with no publication pending and
   no continuation queued; otherwise it fails and changes nothing. Adopting the
   current root is a no-op.
 - **Record:** the session keeps one record under Pi's agent directory, keyed to
   the launch repository, with the active worktree on it. Each adoption snapshots the previous interval's
-  baseline and receipts into the record's history and takes a fresh measured
-  baseline in the target. Switching back is another adoption with another fresh
-  baseline. No handoff is written and no interval is marked complete; work done
+  start and receipts into the record's history and starts a fresh measured
+  interval in the target. Switching back is another adoption with another fresh
+  interval. No handoff is written and no interval is marked complete; work done
   before adoption is not measured against the new root. Worktree-aware records
   use version 2 so an older publisher refuses them rather than measuring main.
 - **Scope:** every Drift repository operation then uses the adopted root:
@@ -51,7 +51,7 @@ instead (see [continuation.md](continuation.md)).
 If the adopted worktree is removed or its Git directory is recreated, Drift
 operations fail and name it; there is no silent fallback to the launch repo.
 `status` and `adopt` still work: explicitly adopt another root, or the recreated
-worktree, to take a fresh baseline. If a queued continuation stalls, status names
+worktree, to start a fresh interval. If a queued continuation stalls, status names
 the artifact to pick up with `/drift <file>`; reload clears the in-memory queue
 without removing the artifact.
 

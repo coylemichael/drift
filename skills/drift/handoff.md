@@ -19,7 +19,7 @@ You are tasked with writing a handoff document that snapshots where you are so t
 - Review the changes you made this session.
 - Check the source research doc and/or previous handoff to confirm what was planned vs. what actually happened.
 - Choose the portable **next-session profile** best suited to the next incomplete work: use `research`, `planning`, or `implementation` for Drift's three standard work modes. Use a configured local profile name when one is known; never invent a provider/model name in the artifact. If a genuine user decision is pending or you reached a plan **Breakpoint:**, publish the handoff as a breakpoint, or ask the user and wait. The host overlay says how to publish a breakpoint. Otherwise a host may continue any open handoff automatically, profiled or not.
-- **Look for this thread's measured record.** A host overlay may supply its path and baseline in context. Read it and use it — see "Session Records" below. Without one, never invent the session start.
+- **Look for this thread's measured record.** A host overlay may supply its path and start commit in context. Read it and use it — see "Session Records" below. Without one, never invent the session start.
 - Run `git diff HEAD --stat` to review uncommitted changes, or `git log --stat -1` if changes are already committed. With a record, review `git diff --stat <startCommit>` and `git log <startCommit>..HEAD`, but also compare its starting fingerprint: the commit diff can include inherited or other threads' changes.
 
 ## Output Format
@@ -109,9 +109,9 @@ After writing the handoff, update frontmatter lifecycle lines — `status`, plus
 
 ## Session Records
 
-If a host supplied a measured record, read the exact record: its start time, starting branch and commit, baseline fingerprint and any checkpoint are measurements, not a reconstruction from conversation memory. Use the original start for `session_started` and a fresh clock read for `date`.
+If a host supplied a measured record, read the exact record: its start time, starting branch and commit are measurements, not a reconstruction from conversation memory. Use the original start for `session_started` and a fresh clock read for `date`.
 
-Use the recorded starting fingerprint as well as `git diff --stat <startCommit>` / `git log --oneline <startCommit>..HEAD`. Git deltas observe a worktree shared with other threads; they do not prove exclusive authorship.
+Use `git diff --stat <startCommit>` / `git log --oneline <startCommit>..HEAD` and `git status` for what changed. Git deltas observe a worktree shared with other threads; they do not prove exclusive authorship.
 
 Records are host-owned. Do not delete them or the host's conversation log. If publication fails, do not claim completion.
 

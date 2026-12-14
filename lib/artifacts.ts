@@ -297,10 +297,7 @@ export async function publish(store: Records, raw: ArtifactInput, interpreter?: 
       const listed = relativePath.slice("drift/".length);
       if (![...catalog.dated, ...catalog.undated].some((entry) => entry.path === listed)) throw new Error(`Artifact catalog did not include ${relativePath}; retry the same input`);
       const result: Receipt = receipt ?? { digest, path: pending!.path, kind: pending!.kind, date: pending!.date, sha256: pending!.sha256 };
-      if (!receipt) {
-        await store.capture(record, "publish", active);
-        record.receipts.push(result);
-      }
+      if (!receipt) record.receipts.push(result);
       delete record.pending;
       if (input.kind === "handoff") record.completed = result;
       await store.save(record); // Failure here is retryable from the persisted pending intent.

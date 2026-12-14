@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { artifactStore, atomicWrite, delta, driftConfig, fingerprint, git, mainWorktree, python, readArtifactCatalog, Records, run, safePath, setAutoContinue, withLock } from "../lib/state.ts";
+import { artifactStore, atomicWrite, driftConfig, git, mainWorktree, python, readArtifactCatalog, Records, run, safePath, setAutoContinue, withLock } from "../lib/state.ts";
 import { pickup } from "../lib/pickup.ts";
 import { publish, setArtifactTracking } from "../lib/artifacts.ts";
 import type { ArtifactInput } from "../lib/artifacts.ts";
@@ -45,19 +45,16 @@ test("durable open is idempotent; completed intervals only rotate on a new worki
   await fs.writeFile(join(repo, "inherited.txt"), "pre-existing\n");
   const a = (await Records.open(repo, "session-a", agent))!;
   const initial = await a.read();
-  assert.deepEqual(Object.keys(initial.baseline), ["inherited.txt"]);
+  assert.deepEqual(initial.baseline, {}); // Written empty so versions that fingerprinted still read the record.
+  assert.equal(initial.checkpoint, undefined);
   assert.match(initial.started, /[+-]\d\d:\d\d$/);
   if (process.platform !== "win32") assert.equal((await fs.stat(a.file)).mode & 0o777, 0o600);
   assert.deepEqual(await (await Records.open(repo, "session-a", agent))!.read(), initial);
   await a.beginTurn();
   assert.deepEqual(await a.read(), initial);
   await fs.writeFile(join(repo, "file.txt"), "modified\n");
-  await a.checkpoint("settled");
-  assert.deepEqual((await a.read()).checkpoint!.files, ["file.txt"]);
   const receipt = await publish(a, input);
-  const completed = await fs.readFile(a.file, "utf8");
-  await a.checkpoint("detach:quit");
-  assert.equal(await fs.readFile(a.file, "utf8"), completed);
+  assert.equal((await a.read()).checkpoint, undefined);
   const resumed = (await Records.open(repo, "session-a", agent))!;
   assert.equal((await resumed.read()).completed!.path, receipt.path);
   await resumed.beginTurn();
@@ -65,8 +62,6 @@ test("durable open is idempotent; completed intervals only rotate on a new worki
   assert.notEqual(next.intervalId, initial.intervalId);
   assert.equal(next.previousHandoff, receipt.path);
   assert.equal(next.completed, undefined);
-  // Publication added .gitignore; it is inherited by the subsequent work interval too.
-  assert.deepEqual(Object.keys(next.baseline), [".gitignore", "file.txt", "inherited.txt"]);
 });
 
 test("a record written by a version with salience tiers still reads, and a fabricated value is refused", async (t) => {
@@ -90,24 +85,6 @@ test("distinct Pi sessions and fork identities never adopt or complete another r
   await publish(a, input);
   assert.equal(await fs.readFile(b.file, "utf8"), before);
   assert.notEqual((await a.read()).intervalId, (await b.read()).intervalId);
-  assert.deepEqual(Object.keys((await b.read()).baseline), ["file.txt"]);
-});
-
-test("fingerprints detect same-size tracked/untracked/binary/Unicode edits and unchanged inherited dirt", async (t) => {
-  const { repo, agent } = await fixture(t);
-  await fs.writeFile(join(repo, "file.txt"), "dirty A\n");
-  await fs.writeFile(join(repo, "café.txt"), Buffer.from("bin\0one"));
-  const a = (await Records.open(repo, "session-a", agent))!;
-  const before = (await a.read()).baseline;
-  assert.deepEqual(delta(before, await fingerprint(repo)), []);
-  await fs.writeFile(join(repo, "file.txt"), "dirty B\n");
-  await fs.writeFile(join(repo, "café.txt"), Buffer.from("bin\0two"));
-  assert.deepEqual(delta(before, await fingerprint(repo)), ["café.txt", "file.txt"]);
-  await git(repo, ["add", "."]);
-  await git(repo, ["-c", "commit.gpgsign=false", "commit", "-qm", "during interval"]);
-  await a.checkpoint("settled");
-  assert.deepEqual((await a.read()).checkpoint!.files, ["café.txt", "file.txt"]);
-  assert.equal((await a.read()).checkpoint!.commits.length, 1);
 });
 
 test("unborn repositories and non-Git cwd are handled without invented commits or nested guessing", async (t) => {
@@ -117,7 +94,6 @@ test("unborn repositories and non-Git cwd are handled without invented commits o
   await fs.writeFile(join(repo, "new.txt"), "staged\n"); await git(repo, ["add", "."]);
   const state = await (await Records.open(repo, "session-b", agent))!.read();
   assert.equal(state.startCommit, null);
-  assert.deepEqual(Object.keys(state.baseline), ["new.txt"]);
 });
 
 test("corrupt/mismatched records and invalid session IDs are refused without overwrite", async (t) => {
@@ -479,25 +455,6 @@ test("busy locks fail visibly and are never silently reaped", async (t) => {
   assert.equal(await fs.readFile(join(lock, "owner.json"), "utf8"), "owner evidence");
 });
 
-test("unreadable files use explicit metadata-only fingerprints without hiding readable changes", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async (t) => {
-  const { repo, agent } = await fixture(t);
-  const path = join(repo, "unreadable.txt"); await fs.writeFile(path, "private local fixture\n"); await fs.chmod(path, 0);
-  const store = (await Records.open(repo, "session-a", agent))!;
-  assert.match((await store.read()).baseline["unreadable.txt"], /^unreadable:/);
-  assert.match(await store.context(), /metadata-only/);
-  await fs.writeFile(join(repo, "file.txt"), "modified\n"); await store.checkpoint("settled");
-  assert.deepEqual((await store.read()).checkpoint!.files, ["file.txt"]);
-});
-
-test("symlink targets and executable mode changes are detected", { skip: process.platform === "win32" }, async (t) => {
-  const { repo } = await fixture(t);
-  const link = join(repo, "link"); await fs.symlink("file.txt", link);
-  const before = await fingerprint(repo);
-  await fs.unlink(link); await fs.symlink("other.txt", link);
-  await fs.chmod(join(repo, "file.txt"), 0o755);
-  assert.deepEqual(delta(before, await fingerprint(repo)), ["file.txt", "link"]);
-});
-
 test("inherited Git overrides cannot redirect metadata commands into another worktree", async (t) => {
   const { repo, agent, dir } = await fixture(t);
   const sentinel = join(dir, "sentinel"); await fs.mkdir(sentinel); await git(sentinel, ["init", "-q"]);
@@ -538,29 +495,20 @@ test("build-index.py prints the ordered timeline (offsets/legacy/undated) and wr
   assert.deepEqual((await fs.readdir(drift, { recursive: true })).sort(), before); // Nothing written, INDEX.md included.
 });
 
-test("changed files are reported as a shared worktree observation, never as a demand to publish", async (t) => {
+test("the lifecycle text carries no changed-file list and no demand to publish; a legacy fingerprinted record still reads", async (t) => {
   const { repo, agent } = await fixture(t);
   const store = (await Records.open(repo, "session-a", agent))!;
-  assert.doesNotMatch(await store.context(), /Worktree changes observed/);
-
   await fs.writeFile(join(repo, "file.txt"), "modified\n");
-  await store.checkpoint("settled");
-  const changed = await store.context();
-  assert.match(changed, /Worktree changes observed since the interval started: 1 file\(s\); authorship unknown/);
-  assert.doesNotMatch(changed, /publish a handoff|Unpublished work/);
+  const raw = JSON.parse(await fs.readFile(store.file, "utf8"));
+  raw.baseline = { "inherited.txt": "644:" + "a".repeat(64) };
+  raw.checkpoint = { at: raw.started, reason: "settled", files: ["file.txt"], commits: [] };
+  await fs.writeFile(store.file, JSON.stringify(raw) + "\n");
+  assert.doesNotMatch(await store.context(), /file\.txt|Worktree changes|publish a handoff|Unpublished work/);
 
   await publish(store, input);
-  await store.checkpoint("settled");
-  assert.doesNotMatch(await store.context(), /Worktree changes observed/);
-
-  // The published artifact is not itself work awaiting publication.
   await store.beginTurn();
-  await store.checkpoint("settled");
-  const next = await store.context();
-  assert.doesNotMatch(next, /Worktree changes observed/);
-  assert.match(next, /Previous interval handoff: drift\/TEST-1\//);
+  assert.match(await store.context(), /Previous interval handoff: drift\/TEST-1\//);
 });
-
 test("a record held open without delete sharing (an editor buffer) is still updated", { skip: process.platform !== "win32" }, async (t) => {
   const { dir, repo, agent } = await fixture(t);
   const store = (await Records.open(repo, "session-a", agent))!;
