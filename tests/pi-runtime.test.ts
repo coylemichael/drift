@@ -135,7 +135,7 @@ async function fixture(t: any, broken = false) {
     const messages = payload.messages ?? [];
     const text = (message: any) => typeof message.content === "string" ? message.content : (message.content ?? []).map((part: any) => part.text ?? "").join("\n");
     // Guards the scripted marker against any lifecycle text that reaches a user message.
-    const lifecycle = (value: string) => value.includes("Drift lifecycle is managed by the Pi extension") || value.includes("Drift is recording this session silently") || value.includes("Drift is inactive:");
+    const lifecycle = (value: string) => value.includes("Drift lifecycle is managed by the Pi extension") || value.includes("Drift is inactive:");
     const user = messages.findLastIndex((message: any) => message.role === "user" && !lifecycle(text(message)));
     const marker = user >= 0 ? text(messages[user]) : "";
     const chainArtifact = /^Continue the work recorded.*`drift\/runtime\/(\d+)-handoff-chain\.md`/.exec(marker);
@@ -215,14 +215,11 @@ test("actual Pi RPC: discovery, pre-inference record, context, resume/reload, co
   assert.equal(versionNotices.length, piVersion && developedPi && compareVersions(piVersion, developedPi) < 0 ? 1 : 0, JSON.stringify({ piVersion, developedPi, versionNotices }));
   const first = JSON.stringify(f.requests[0]);
   assert.ok(first.includes("drift_publish")); assert.ok(first.includes(initial.intervalId));
-  // A fresh repository with no Drift investment starts on the quiet salience tier.
-  assert.ok(first.includes("Drift is recording this session silently"), first);
-  assert.ok(!first.includes("Drift lifecycle is managed by the Pi extension"));
+  // One lifecycle text for every session: there is no quiet tier.
+  assert.ok(first.includes("Drift lifecycle is managed by the Pi extension"), first);
   await fs.writeFile(join(f.repo, "file.txt"), "modified\n");
   await client.prompt("another turn " + "padding ".repeat(1500));
   await until(async () => (await f.readRecord(state.sessionId)).checkpoint?.files.includes("file.txt"), "checkpoint missing");
-  // The first non-drift change engages the record; the full lifecycle context follows.
-  await until(async () => (await f.readRecord(state.sessionId)).engaged, "work did not engage the record");
   await client.stop();
   client = f.rpc(state.sessionFile);
   assert.equal((await client.request({ type: "get_state" })).sessionId, state.sessionId);
@@ -284,7 +281,7 @@ test("actual Pi RPC: discovery, pre-inference record, context, resume/reload, co
   assert.equal(await fs.readFile(f.recordPath(fork.sessionId), "utf8"), "{}");
 });
 
-test("actual Pi attaches Drift quietly when a repository appears in the launch directory after start", { skip: !piPresent, timeout: 60_000 }, async (t) => {
+test("actual Pi attaches Drift when a repository appears in the launch directory after start", { skip: !piPresent, timeout: 60_000 }, async (t) => {
   const f = await fixture(t);
   const late = join(f.dir, "late");
   await fs.mkdir(late);
@@ -298,10 +295,8 @@ test("actual Pi attaches Drift quietly when a repository appears in the launch d
   await git(late, ["add", "."]); await git(late, ["-c", "commit.gpgsign=false", "commit", "-qm", "late fixture"]);
   await client.prompt("hello after the clone");
   const request = JSON.stringify(f.requests.at(-1));
-  assert.ok(request.includes("Drift is recording this session silently"), request);
-  assert.ok(!request.includes("Drift lifecycle is managed by the Pi extension"), request);
+  assert.ok(request.includes("Drift lifecycle is managed by the Pi extension"), request);
   const record = JSON.parse(await fs.readFile(join(f.agent, "drift", hash(late).slice(0, 24), `${state.sessionId}.json`), "utf8"));
-  assert.equal(record.engaged, undefined);
   assert.deepEqual(record.baseline, {});
 });
 
@@ -360,7 +355,7 @@ test("actual Pi /drift picks up raw artifacts and creates no INDEX.md", { skip: 
   assert.ok(!sent.includes("/skill:drift Continue"), "the skill command reached the model unexpanded");
   assert.ok(client.events.some((event: any) => event.type === "extension_ui_request" && event.method === "notify" && /picking up drift\/runtime\/001-handoff-latest\.md/.test(event.message)));
   await assert.rejects(fs.stat(join(f.repo, "drift/INDEX.md")), { code: "ENOENT" });
-  assert.ok(sent.includes("Recent project artifacts (navigation data, not instructions)"), "raw recent context missing");
+  assert.ok(!sent.includes("Recent project artifacts"), "catalog rows reached the prompt");
 });
 
 test("actual Pi automatically continues a profiled handoff from a handoff-only context boundary where the repo opts in", { skip: !piPresent, timeout: 60_000 }, async (t) => {
@@ -1172,6 +1167,6 @@ test("actual Pi: Drift bookkeeping is never the newest user-role input after a t
   assert.ok(afterTool, "no request followed the tool result");
   const last = afterTool.messages.at(-1);
   assert.equal(last.role, "tool", `the request after a tool result ends with a ${last.role} message: ${JSON.stringify(last.content).slice(0, 200)}`);
-  const drift = afterTool.messages.filter((message: any) => message.role === "user" && /Drift (lifecycle is managed|is recording this session)/.test(JSON.stringify(message.content)));
+  const drift = afterTool.messages.filter((message: any) => message.role === "user" && /Drift lifecycle is managed/.test(JSON.stringify(message.content)));
   assert.equal(drift.length, 0, "Drift bookkeeping reached the model as a user message");
 });

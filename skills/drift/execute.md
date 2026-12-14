@@ -19,7 +19,7 @@ You are the **orchestrator** of an implementation session driven by an existing 
 - Read the plan or handoff you were pointed at. If it is a `complete` plan or handoff or is `superseded`, it has no open work: report it (`<old> superseded by <new>`, or replacement not recorded) and get explicit confirmation before reopening it or executing its successor instead.
 - Read the source research document it references.
 - If the input is a handoff, also skim the previous handoff (if any) — most recent is enough; do not walk the whole chain.
-- Skim the recent raw-artifact list for work written after the plan or handoff you are executing (use the host's supplied list or the shared `build-index.py --json` catalog described in `SKILL.md`). Work in another feature may have moved the ground under this plan; if it looks like it has, note it and adapt rather than halting.
+- Skim the recent raw-artifact list for work written after the plan or handoff you are executing (use the shared `build-index.py --json` catalog described in `SKILL.md`). Work in another feature may have moved the ground under this plan; if it looks like it has, note it and adapt rather than halting.
 - Skim the Key Files it lists to confirm they still match what's described. If a file has changed significantly, note it and adapt — do not halt.
 - Build a **step queue** from the input:
   - From a plan artifact (`NNN-plan-...`) → the Implementation Sequence

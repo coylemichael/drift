@@ -241,16 +241,12 @@ pick-up rule from `SKILL.md` when you ask to "pick up" without naming an artifac
   explicitly adopted worktree as the active Drift root (`/drift-worktree`).
 - `/drift`, which picks up the newest artifact (or the one you name) and
   routes it to the right workflow.
-- Raw-artifact pickup and a bounded recent-artifact list, using the shared
-  parser. Navigation writes nothing.
+- Raw-artifact pickup, using the shared parser. Navigation writes nothing.
 - Measured start metadata and dirty-file fingerprints that survive reload,
   resume, and compaction.
-- Bounded Drift context on normal model requests and checkpoints after settled
-  turns or graceful teardown. The context is tiered: a session records silently
-  behind a minimal note until a deterministic signal — existing artifacts,
-  `.drift.json`, another engaged session, work landing in the tree, or explicit
-  Drift use — engages the full lifecycle context. An unchanged context keeps its
-  place in the conversation instead of re-arriving every turn. Observed behavior
+- Lifecycle state in a `drift` section of the system prompt, built once per run,
+  and checkpoints after settled turns or graceful teardown. Every session gets
+  the same text; nothing is injected into the conversation. Observed behavior
   from live sessions is transcribed in
   [docs/field-observations.md](docs/field-observations.md).
 - `drift_publish`, which validates artifact paths, writes measured frontmatter,
