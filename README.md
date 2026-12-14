@@ -157,7 +157,7 @@ an orchestrator assign each worker an existing linked worktree. A Pi session's
 Adoption accepts only the root of an existing worktree of the same repository,
 then binds every Drift repository operation to it: metadata, numbering,
 publication, the configuration commands and continuation.
-Each adoption takes a fresh measured baseline, and the binding survives reload,
+Each adoption starts a fresh measured interval, and the binding survives reload,
 resume and compaction. It does not change Pi's `cwd` or the default directory
 of the built-in tools, so workers pass absolute paths to them. Workers should adopt their assigned
 worktree before any substantive work; the orchestrator can stay in the main
@@ -242,10 +242,9 @@ pick-up rule from `SKILL.md` when you ask to "pick up" without naming an artifac
 - `/drift`, which picks up the newest artifact (or the one you name) and
   routes it to the right workflow.
 - Raw-artifact pickup, using the shared parser. Navigation writes nothing.
-- Measured start metadata and dirty-file fingerprints that survive reload,
-  resume, and compaction.
-- Lifecycle state in a `drift` section of the system prompt, built once per run,
-  and checkpoints after settled turns or graceful teardown. Every session gets
+- Measured start metadata (time, branch, commit) that survives reload, resume,
+  and compaction.
+- Lifecycle state in a `drift` section of the system prompt, built once per run. Every session gets
   the same text; nothing is injected into the conversation. Observed behavior
   from live sessions is transcribed in
   [docs/field-observations.md](docs/field-observations.md).

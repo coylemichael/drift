@@ -205,7 +205,7 @@ test("actual Pi RPC: discovery, pre-inference record, context, resume/reload, co
   let client = f.rpc();
   const state = await client.request({ type: "get_state" });
   const initial = await f.readRecord(state.sessionId);
-  assert.deepEqual(Object.keys(initial.baseline), ["inherited.txt"]);
+  assert.deepEqual(initial.baseline, {});
   assert.equal(f.requests.length, 0); // Record is on disk before the first inference.
   const commands = await client.request({ type: "get_commands" });
   assert.equal(commands.commands.filter((command: any) => command.name === "skill:drift").length, 1);
@@ -219,7 +219,6 @@ test("actual Pi RPC: discovery, pre-inference record, context, resume/reload, co
   assert.ok(first.includes("Drift lifecycle is managed by the Pi extension"), first);
   await fs.writeFile(join(f.repo, "file.txt"), "modified\n");
   await client.prompt("another turn " + "padding ".repeat(1500));
-  await until(async () => (await f.readRecord(state.sessionId)).checkpoint?.files.includes("file.txt"), "checkpoint missing");
   await client.stop();
   client = f.rpc(state.sessionFile);
   assert.equal((await client.request({ type: "get_state" })).sessionId, state.sessionId);
@@ -549,7 +548,6 @@ test("actual Pi adopts a linked worktree as the active Drift root: measured inte
   const initial = await f.readRecord(state.sessionId);
   assert.equal(initial.worktree, undefined);
   assert.equal(initial.startBranch, mainBranch);
-  assert.ok(Object.keys(initial.baseline).includes("inherited.txt"));
   await client.prompt("hello");
   const toolsBefore = toolNames(f.requests.at(-1));
   assert.ok(toolsBefore.includes("drift_worktree"), JSON.stringify(toolsBefore));
@@ -565,8 +563,6 @@ test("actual Pi adopts a linked worktree as the active Drift root: measured inte
   assert.equal(adopted.sessionId, state.sessionId);
   assert.equal(adopted.startBranch, worker.branch);
   assert.equal(adopted.startCommit, worker.head);
-  assert.ok(Object.keys(adopted.baseline).includes("worker-dirty.txt"), JSON.stringify(adopted.baseline));
-  assert.ok(!Object.keys(adopted.baseline).includes("inherited.txt"), "main's dirty files leaked into the adopted baseline");
   assert.ok(Array.isArray(adopted.history) && adopted.history.length === 1, JSON.stringify(adopted.history));
   assert.equal(adopted.history[0].startBranch, mainBranch);
   assert.deepEqual(adopted.history[0].baseline, initial.baseline);
@@ -610,8 +606,6 @@ test("actual Pi adopts a linked worktree as the active Drift root: measured inte
   await fs.writeFile(join(f.repo, "main-only.txt"), "concurrent main work\n");
   await fs.writeFile(join(worker.path, "worker-change.txt"), "adopted work\n");
   await client.prompt("worker turn " + "padding ".repeat(1500));
-  await until(async () => (await f.readRecord(state.sessionId)).checkpoint?.files.includes("worker-change.txt"), "checkpoint missed the adopted worktree");
-  assert.ok(!(await f.readRecord(state.sessionId)).checkpoint.files.includes("main-only.txt"), "checkpoint measured main");
 
   // Resume, reload and compaction keep the adoption and its interval.
   await client.stop();
@@ -650,7 +644,6 @@ test("actual Pi adopts a linked worktree as the active Drift root: measured inte
   assert.ok(samePath(later.worktree, worker.path));
   assert.equal(later.startBranch, worker.branch);
   assert.equal(later.previousHandoff, completed.completed.path);
-  assert.ok(Object.keys(later.baseline).includes("worker-change.txt"));
 
   // A clone is a new identity: no inherited measurement or adoption.
   await client.request({ type: "clone" });
@@ -660,7 +653,6 @@ test("actual Pi adopts a linked worktree as the active Drift root: measured inte
   assert.equal(forked.worktree, undefined);
   assert.equal(forked.startBranch, mainBranch);
   assert.ok(!forked.history?.length);
-  assert.ok(Object.keys(forked.baseline).includes("main-only.txt"));
   // So is a brand-new session in the same launch directory.
   const fresh = f.rpc();
   const freshState = await fresh.request({ type: "get_state" });

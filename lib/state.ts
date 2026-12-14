@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { createReadStream } from "node:fs";
 import * as fs from "node:fs/promises";
 import { devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -10,7 +9,6 @@ import { fileURLToPath } from "node:url";
 
 const exec = promisify(execFile);
 export const hash = (text: string | Buffer) => createHash("sha256").update(text).digest("hex");
-export type Fingerprint = Record<string, string>;
 export type Receipt = { digest: string; path: string; kind: string; date: string; sha256: string };
 export type Pending = Receipt & { content: string };
 export const artifactPathPattern = /^drift\/[A-Za-z0-9][A-Za-z0-9_-]{0,79}\/\d{3}-(research|plan|handoff)-[a-z0-9-]+\.md$/;
@@ -25,7 +23,8 @@ export interface IntervalSnapshot {
   started: string;
   startBranch: string;
   startCommit: string | null;
-  baseline: Fingerprint;
+  /** Legacy: versions that fingerprinted the worktree wrote these. New records write an empty baseline so those versions still read them. */
+  baseline?: Record<string, string>;
   checkpoint?: { at: string; reason: string; files: string[]; commits: string[] };
   receipts: Receipt[];
   completed?: Receipt;
@@ -35,7 +34,7 @@ export interface IntervalSnapshot {
   worktreeIdentity?: string;
   exited: string;
   reason: string;
-  /** Final capture was impossible (worktree removed or replaced); the previous checkpoint is kept as-is. */
+  /** Legacy: written when a final capture was impossible. */
   checkpointError?: string;
 }
 export interface RecordData {
@@ -47,7 +46,8 @@ export interface RecordData {
   started: string;
   startBranch: string;
   startCommit: string | null;
-  baseline: Fingerprint;
+  /** Legacy: versions that fingerprinted the worktree wrote these. New records write an empty baseline so those versions still read them. */
+  baseline?: Record<string, string>;
   checkpoint?: { at: string; reason: string; files: string[]; commits: string[] };
   pending?: Pending;
   receipts: Receipt[];
@@ -77,8 +77,8 @@ function validCheckpoint(value: any): boolean {
 function validInterval(r: any): boolean {
   return typeof r.intervalId === "string" && typeof r.started === "string" && !Number.isNaN(Date.parse(r.started)) &&
     typeof r.startBranch === "string" && (r.startCommit === null || /^[a-f0-9]{40,64}$/.test(r.startCommit)) &&
-    Boolean(r.baseline) && typeof r.baseline === "object" && !Array.isArray(r.baseline) &&
-    Object.values(r.baseline).every((value) => typeof value === "string") && Array.isArray(r.receipts) &&
+    (r.baseline === undefined || (Boolean(r.baseline) && typeof r.baseline === "object" && !Array.isArray(r.baseline) &&
+      Object.values(r.baseline).every((value) => typeof value === "string"))) && Array.isArray(r.receipts) &&
     r.receipts.every(validReceipt) &&
     (r.checkpoint === undefined || validCheckpoint(r.checkpoint)) &&
     (r.previousHandoff === undefined || typeof r.previousHandoff === "string") &&
@@ -419,44 +419,6 @@ export async function withLock<T>(path: string, work: () => Promise<T>, timeout 
   } finally { await fs.rm(path, { recursive: true }); }
 }
 
-async function fileFingerprint(path: string): Promise<string> {
-  let info;
-  try {
-    info = await fs.lstat(path);
-    if (info.isSymbolicLink()) return `link:${await fs.readlink(path)}`;
-    if (info.isDirectory()) {
-      if (await repoRoot(path) !== await fs.realpath(path)) return "uninitialized-submodule";
-      return `submodule:${(await git(path, ["rev-parse", "HEAD"], true)).trim()}:${JSON.stringify(await fingerprint(path))}`;
-    }
-    if (!info.isFile()) throw new Error(`Cannot fingerprint non-regular file: ${path}`);
-    const digest = createHash("sha256");
-    for await (const chunk of createReadStream(path)) digest.update(chunk);
-    return `${(info.mode & 0o777).toString(8)}:${digest.digest("hex")}`;
-  } catch (error: any) {
-    if (error.code === "ENOENT") return "missing";
-    if (error.code === "EACCES" || error.code === "EPERM") {
-      return `unreadable:${info ? `${info.mode}:${info.size}:${info.mtimeMs}` : "no-metadata"}`;
-    }
-    throw error;
-  }
-}
-
-export async function fingerprint(repo: string): Promise<Fingerprint> {
-  const head = (await git(repo, ["rev-parse", "--verify", "HEAD"], true)).trim();
-  const changed = await git(repo, ["diff", "--no-ext-diff", "--name-only", "--no-renames", "-z", ...(head ? ["HEAD"] : ["--cached"])]);
-  const untracked = await git(repo, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  const result: Fingerprint = Object.create(null);
-  for (const name of [...new Set((changed + untracked).split("\0").filter(Boolean))].sort()) {
-    result[name] = await fileFingerprint(join(repo, name));
-  }
-  return result;
-}
-
-export function delta(before: Fingerprint, after: Fingerprint): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((name) => before[name] !== after[name]).sort();
-}
-
 async function commonDir(repo: string): Promise<string> {
   return fs.realpath(resolve(repo, (await git(repo, ["rev-parse", "--git-common-dir"])).trim()));
 }
@@ -475,7 +437,7 @@ async function fresh(repo: string, sessionId: string, previousHandoff?: string, 
     startBranch: (await git(measured, ["rev-parse", "--abbrev-ref", "HEAD"], true)).trim() ||
       (await git(measured, ["symbolic-ref", "--short", "HEAD"], true)).trim(),
     startCommit: (await git(measured, ["rev-parse", "--verify", "HEAD"], true)).trim() || null,
-    baseline: await fingerprint(measured), receipts: [], ...(previousHandoff ? { previousHandoff } : {}),
+    baseline: {}, receipts: [], ...(previousHandoff ? { previousHandoff } : {}),
   };
 }
 
@@ -593,28 +555,21 @@ export class Records {
 
   /**
    * Explicitly move this session's active interval to another worktree of the same repository. `target` must be an
-   * absolute, existing worktree root. The old interval is captured and archived (a completed one unchanged), then a
-   * fresh interval is measured in the target. Returns false when the target already is the active root.
-   * `beforeMeasure` runs after validation and archiving, before the target baseline is measured.
+   * absolute, existing worktree root. The old interval is archived unchanged, then a fresh interval starts in the
+   * target. Returns false when the target already is the active root.
+   * `beforeMeasure` runs after validation and archiving, before the target's start commit is read.
    */
   async adopt(target: string, beforeMeasure?: (repo: string) => Promise<void>): Promise<boolean> {
     return this.update(async (record) => {
       const root = await this.validateWorktree(target);
-      let previous: string | undefined, checkpointError: string | undefined;
+      let previous: string | undefined;
       try { previous = await this.effectiveRepo(record); }
-      catch (error) {
-        if (!(error instanceof WorktreeScopeError)) throw error;
-        checkpointError = error.message;
-      }
+      catch (error) { if (!(error instanceof WorktreeScopeError)) throw error; } // A removed worktree can still be left.
       if (previous === root) return false;
       if (record.pending) throw new Error(`Incomplete publication ${record.pending.path}; retry the SAME drift_publish input before switching worktrees`);
       await driftConfig(root); // A target with invalid configuration is refused before anything changes.
-      if (previous && !record.completed) await this.capture(record, "adopt", previous);
       const { version, repo, sessionId, worktree, history, pending, engaged, ...interval } = record;
-      const snapshot: IntervalSnapshot = {
-        ...interval, worktree: worktree ?? this.repo, exited: now(), reason: "adopt",
-        ...(checkpointError && !record.completed ? { checkpointError: `Final capture impossible; previous checkpoint kept. ${checkpointError}` } : {}),
-      };
+      const snapshot: IntervalSnapshot = { ...interval, worktree: worktree ?? this.repo, exited: now(), reason: "adopt" };
       await beforeMeasure?.(root);
       // previousHandoff is not carried: its path may not exist in the target's store. History keeps it.
       const next = await fresh(this.repo, this.sessionId, undefined, root);
@@ -626,27 +581,6 @@ export class Records {
       next.history = [...(history ?? []), snapshot];
       await this.save(next);
       return true;
-    });
-  }
-
-  /** Caller holds this record's lock; publication captures its final observed delta too. `repo` is the measured worktree. */
-  async capture(record: RecordData, reason: string, repo?: string): Promise<void> {
-    repo ??= await this.effectiveRepo(record);
-    const files = new Set(delta(record.baseline, await fingerprint(repo)));
-    const head = (await git(repo, ["rev-parse", "--verify", "HEAD"], true)).trim();
-    let commits: string[] = [];
-    if (record.startCommit && head && head !== record.startCommit) {
-      commits = (await git(repo, ["log", "--format=%h %s", `${record.startCommit}..HEAD`])).trim().split("\n").filter(Boolean);
-      for (const name of (await git(repo, ["diff", "--no-ext-diff", "--name-only", "-z", record.startCommit, "HEAD"])).split("\0").filter(Boolean)) files.add(name);
-    }
-    record.checkpoint = { at: now(), reason, files: [...files].sort(), commits };
-  }
-
-  async checkpoint(reason: string): Promise<void> {
-    await this.update(async (record) => {
-      if (record.completed) return;
-      await this.capture(record, reason);
-      await this.save(record);
     });
   }
 
@@ -665,17 +599,14 @@ export class Records {
       `Measured start: ${record.started}; branch: ${record.startBranch}; commit: ${record.startCommit ?? "unborn"}`,
       `Interval: ${record.completed ? `published handoff ${record.completed.path}` : "active"}`,
       "Use the portable Drift skill for workflow/content. Use drift_publish for artifact metadata, numbering and handoff completion.",
-      "Read the record for the exact starting fingerprint. Git deltas include overlapping work, not exclusive authorship.",
+      "Git deltas since the start commit include overlapping work, not exclusive authorship.",
     ];
     if (record.pending) lines.push(`Incomplete publication: ${record.pending.path}. Retry the SAME drift_publish input; do not delete the record.`);
-    const changed = (record.checkpoint?.files ?? []).filter((name) => !name.startsWith("drift/"));
-    if (!record.completed && changed.length) lines.push(`Worktree changes observed since the interval started: ${changed.length} file(s); authorship unknown, other sessions may share this checkout. This is not a request to publish.`);
     if (record.previousHandoff) lines.push(`Previous interval handoff: ${record.previousHandoff}`);
-    if (Object.values(record.baseline).some((value) => value.startsWith("unreadable:"))) lines.push("Warning: some baseline files were unreadable; their fingerprints are metadata-only.");
     lines.push(`Record anchor (launch repository): ${this.repo}`);
     if (record.history?.length) {
       const last = record.history.at(-1)!;
-      lines.push(`Earlier intervals of this session: ${record.history.length}; latest ${last.intervalId} in ${last.worktree}${last.completed ? ` (handoff ${last.completed.path})` : ""}${last.checkpointError ? " (final capture impossible)" : ""}. They record overlapping Git state, not exclusive authorship.`);
+      lines.push(`Earlier intervals of this session: ${record.history.length}; latest ${last.intervalId} in ${last.worktree}${last.completed ? ` (handoff ${last.completed.path})` : ""}. `);
     }
     if (!active) {
       lines.push(`Measured worktree: UNAVAILABLE. ${scopeError} Drift will not fall back to another worktree; adopt an existing worktree of this repository explicitly to continue.`);

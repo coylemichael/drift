@@ -61,7 +61,6 @@ test("adoption archives the old interval with receipts and measures a fresh targ
   assert.equal(await store.effectiveRepo(), wt);
   assert.notEqual(after.intervalId, before.intervalId);
   assert.equal(after.startBranch, "feature");
-  assert.deepEqual(Object.keys(after.baseline), ["setup.txt"]);
   assert.deepEqual(after.receipts, []);
   assert.equal(after.previousHandoff, undefined);
   assert.equal(after.history!.length, 1);
@@ -71,10 +70,7 @@ test("adoption archives the old interval with receipts and measures a fresh targ
   assert.equal(snap.started, before.started);
   assert.deepEqual(snap.baseline, before.baseline);
   assert.deepEqual(snap.receipts, [receipt]);
-  assert.equal(snap.checkpoint!.reason, "adopt");
-  assert.ok(snap.checkpoint!.files.includes("file.txt"));
   assert.equal((snap as any).history, undefined);
-  assert.equal(snap.checkpointError, undefined);
   // Nothing published or completed by the switch.
   assert.equal(after.completed, undefined);
   assert.equal(snap.completed, undefined);
@@ -87,8 +83,6 @@ test("reopen, publication and beginTurn keep the adopted worktree and flat histo
   const reopened = (await Records.open(repo, "s1", agent))!;
   assert.equal(await reopened.effectiveRepo(), wt);
   await fs.writeFile(join(wt, "file.txt"), "wt edit\n");
-  await reopened.checkpoint("settled");
-  assert.deepEqual((await reopened.read()).checkpoint!.files, ["file.txt"]);
   const context = await reopened.context();
   assert.match(context, new RegExp(`Measured worktree: ${wt.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`));
   assert.match(context, /Record anchor \(launch repository\)/);
@@ -195,16 +189,14 @@ test("corrupt worktree/history fields fail closed without overwrite", async (t) 
   }
 });
 
-test("a removed or replaced adopted worktree never falls back; explicit recovery keeps the previous checkpoint", async (t) => {
+test("a removed or replaced adopted worktree never falls back; explicit recovery archives the lost interval", async (t) => {
   const { repo, wt, agent } = await fixture(t);
   const store = (await Records.open(repo, "s1", agent))!;
   await store.adopt(wt);
   await fs.writeFile(join(wt, "file.txt"), "wt edit\n");
-  await store.checkpoint("settled");
-  const checkpoint = (await store.read()).checkpoint;
+  const lost = await store.read();
   await git(repo, ["worktree", "remove", "--force", wt]);
   await rejects(store.effectiveRepo());
-  await rejects(store.checkpoint("again"));
   assert.match(await store.context(), /Measured worktree: UNAVAILABLE/);
   await assert.rejects(publish(store, handoff("lost")), WorktreeScopeError);
   // A different repository now at the same path is "replaced", not the adopted worktree.
@@ -218,8 +210,7 @@ test("a removed or replaced adopted worktree never falls back; explicit recovery
   assert.equal(recovered.worktree, undefined);
   const snap = recovered.history!.at(-1)!;
   assert.equal(snap.worktree, wt);
-  assert.deepEqual(snap.checkpoint, checkpoint);
-  assert.match(snap.checkpointError!, /Final capture impossible/);
+  assert.equal(snap.intervalId, lost.intervalId);
   assert.equal(snap.completed, undefined);
 });
 
@@ -239,7 +230,6 @@ test("recycling the same worktree path in the same repository requires a fresh a
   assert.notEqual(after.intervalId, before.intervalId);
   assert.equal(after.startBranch, "replacement");
   assert.equal(after.history!.at(-1)!.worktreeIdentity, before.worktreeIdentity);
-  assert.match(after.history!.at(-1)!.checkpointError!, /Final capture impossible/);
   assert.equal(await store.effectiveRepo(), wt);
 });
 
