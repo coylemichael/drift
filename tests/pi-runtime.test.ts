@@ -134,7 +134,7 @@ async function fixture(t: any, broken = false) {
     if (requests.length > 40) { response.writeHead(500); response.end("Fixture request limit"); return; }
     const messages = payload.messages ?? [];
     const text = (message: any) => typeof message.content === "string" ? message.content : (message.content ?? []).map((part: any) => part.text ?? "").join("\n");
-    // Lifecycle context arrives as an injected user-role message on every tier; it is never the scripted marker.
+    // Guards the scripted marker against any lifecycle text that reaches a user message.
     const lifecycle = (value: string) => value.includes("Drift lifecycle is managed by the Pi extension") || value.includes("Drift is recording this session silently") || value.includes("Drift is inactive:");
     const user = messages.findLastIndex((message: any) => message.role === "user" && !lifecycle(text(message)));
     const marker = user >= 0 ? text(messages[user]) : "";

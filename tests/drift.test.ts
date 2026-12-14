@@ -572,24 +572,26 @@ test("build-index.py prints the ordered timeline (offsets/legacy/undated) and wr
   assert.deepEqual((await fs.readdir(drift, { recursive: true })).sort(), before); // Nothing written, INDEX.md included.
 });
 
-test("changed source files are surfaced as unpublished until a handoff completes the interval", async (t) => {
+test("changed files are reported as a shared worktree observation, never as a demand to publish", async (t) => {
   const { repo, agent } = await fixture(t);
   const store = (await Records.open(repo, "session-a", agent))!;
-  assert.doesNotMatch(await store.context(), /Unpublished work/);
+  assert.doesNotMatch(await store.context(), /Worktree changes observed/);
 
   await fs.writeFile(join(repo, "file.txt"), "modified\n");
   await store.checkpoint("settled");
-  assert.match(await store.context(), /Unpublished work in this interval: 1 file\(s\) changed \(file\.txt\)/);
+  const changed = await store.context();
+  assert.match(changed, /Worktree changes observed since the interval started: 1 file\(s\); authorship unknown/);
+  assert.doesNotMatch(changed, /publish a handoff|Unpublished work/);
 
   await publish(store, input);
   await store.checkpoint("settled");
-  assert.doesNotMatch(await store.context(), /Unpublished work/);
+  assert.doesNotMatch(await store.context(), /Worktree changes observed/);
 
   // The published artifact is not itself work awaiting publication.
   await store.beginTurn();
   await store.checkpoint("settled");
   const next = await store.context();
-  assert.doesNotMatch(next, /Unpublished work/);
+  assert.doesNotMatch(next, /Worktree changes observed/);
   assert.match(next, /Previous interval handoff: drift\/TEST-1\//);
 });
 
