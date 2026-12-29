@@ -30,10 +30,10 @@ Deliberately scheduled a few weeks after 2026-10-10, for two reasons: the live l
 ## Key Files
 
 - scripts/check-staleness.py — produces the per-artifact JSON the harness uses both to select test artifacts and to score answers
-- C:/Users/BLACKHAND-CL1/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl — the frozen baseline: 655 artifacts, 3,033 citations, per-artifact verdict counts
-- C:/Users/BLACKHAND-CL1/.pi/agent/drift/citation-metrics.jsonl — live ledger; its entry count and verdict mix gate whether the experiment is worth running
+- C:/Users/USERNAME/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl — the frozen baseline: 655 artifacts, 3,033 citations, per-artifact verdict counts
+- C:/Users/USERNAME/.pi/agent/drift/citation-metrics.jsonl — live ledger; its entry count and verdict mix gate whether the experiment is worth running
 - lib/pickup.ts: citationNote() — the exact note format the "with-report" arm must reproduce
-- C:/Users/BLACKHAND-CL1/OneDrive/__projects/perimeter — the corpus; READ-ONLY throughout, no artifacts written there, no sessions launched in it
+- C:/Users/USERNAME/OneDrive/__projects/perimeter — the corpus; READ-ONLY throughout, no artifacts written there, no sessions launched in it
 
 ## Implementation Sequence
 

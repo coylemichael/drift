@@ -40,7 +40,7 @@ The working tree still holds the other threads' uncommitted 006 to 008 changes, 
 
 ## Codebase Context
 - Root cause: the continuation can only start once the run settles (`agent_before_settle` appends the boundary, then `agent_settled` sends `drift-continue`). Nothing forced the run to end, so a model that kept calling tools stalled it forever.
-- Evidence from the blast_2.0 session logs (`~/.pi/agent/sessions/--home-blackhand-projects-blast_2.0--/`):
+- Evidence from the blast_2.0 session logs (`~/.pi/agent/sessions/--home-USERNAME-projects-blast_2.0--/`):
   - qwen3.6-35b-a3b made 98 `drift_worktree` calls, nearly all refused adopts of the worktree it was already in.
   - claude-opus-5.5 made 0 `drift_worktree` calls across 8 publishes.
   - The trigger depends on the model. The stall was Drift's.

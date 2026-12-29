@@ -117,7 +117,7 @@ Finish plan 006, which retires Drift's changelog and `INDEX.md` view:
 >    Merging a branch that still edits `drift/INDEX.md` or `CHANGELOG.md` into main gives a modify/delete conflict; resolve it by deleting the file.
 > 3. **Agent instructions.** Update `CLAUDE.md`, AGENTS.md, skills and docs that tell agents to update `drift/INDEX.md`, `CHANGELOG.md` or `changelog.d/`, or that describe the old landing rules about changelog and index hunks. Replace them with: commit messages state what changed and why and name the Drift artifact path; for project history, read `git log`, recent Drift handoffs and the recent-artifact list.
 > 4. **Verify.**
->    - `py -3 -I C:/Users/BLACKHAND-CL1/OneDrive/__projects/drift/scripts/retire-index-and-changelog.py C:/Users/BLACKHAND-CL1/OneDrive/__projects/perimeter` reports nothing to do for main; linked worktrees are reported as skipped by design.
+>    - `py -3 -I C:/Users/USERNAME/OneDrive/__projects/drift/scripts/retire-index-and-changelog.py C:/Users/USERNAME/OneDrive/__projects/perimeter` reports nothing to do for main; linked worktrees are reported as skipped by design.
 >    - `git grep -n "drift-index\|drift-changelog\|INDEX.md"` on `main` shows only history.
 >    - `git status` is clean apart from known work in progress.
 >

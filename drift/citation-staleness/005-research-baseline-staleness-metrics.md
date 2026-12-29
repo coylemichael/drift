@@ -58,8 +58,8 @@ Readings: (1) 94% of citations in the long-lived corpus no longer hold as writte
 
 ### Where the baselines live
 
-- Perimeter snapshot (655 JSONL lines, per-artifact): `C:/Users/BLACKHAND-CL1/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl`
-- Live ledger (appends from every real pickup from 08ad7e4 onward): `C:/Users/BLACKHAND-CL1/.pi/agent/drift/citation-metrics.jsonl`
+- Perimeter snapshot (655 JSONL lines, per-artifact): `C:/Users/USERNAME/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl`
+- Live ledger (appends from every real pickup from 08ad7e4 onward): `C:/Users/USERNAME/.pi/agent/drift/citation-metrics.jsonl`
 - Both deliberately outside any repository; the perimeter corpus was read-only throughout.
 
 ### Measurement tiers these baselines serve

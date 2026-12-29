@@ -20,7 +20,7 @@ anchor_coverage: {"status":"not-applicable","eligible":0,"captured":0,"skipped_c
 
 ## Objective
 
-Retire Drift's changelog feature and its generated `drift/INDEX.md` view, and tidy both out of every repository under `C:\Projects_2.0` and `C:\Users\BLACKHAND-CL1\OneDrive\__projects` (plan `drift/shared-files/006`).
+Retire Drift's changelog feature and its generated `drift/INDEX.md` view, and tidy both out of every repository under `C:\Projects_2.0` and `C:\Users\USERNAME\OneDrive\__projects` (plan `drift/shared-files/006`).
 
 ## Source Documents
 
@@ -96,7 +96,7 @@ Retire Drift's changelog feature and its generated `drift/INDEX.md` view, and ti
 - `npm run typecheck`
 - `npm test` (about 15 minutes with the actual-Pi runtime tests)
 - `uvx ruff check scripts`. `npm run lint` fails only because `ruff` is not on PATH.
-- `py -3 -I scripts/retire-index-and-changelog.py C:/Projects_2.0 C:/Users/BLACKHAND-CL1/OneDrive/__projects`, which reports 80 repos: A 4, B 5, D 46, 25 skipped. Add `--apply` to act.
+- `py -3 -I scripts/retire-index-and-changelog.py C:/Projects_2.0 C:/Users/USERNAME/OneDrive/__projects`, which reports 80 repos: A 4, B 5, D 46, 25 skipped. Add `--apply` to act.
 - `py -3 -I scripts/build-index.py <repo>/drift`, the print-only timeline.
 
 **Warnings**

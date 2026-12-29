@@ -37,7 +37,7 @@ Complete; committed as a2caa1d. Full suite green: 112 tests, 106 pass, 6 platfor
 
 ## Codebase Context
 
-- Baseline measurement taken today (read-only sweep, not committed anywhere in a repo): the perimeter corpus at C:/Users/BLACKHAND-CL1/OneDrive/__projects/perimeter has **655 artifacts, 3,033 citations: 6% fresh, 31% moved, 42% changed, 2% gone, 19% uncertain**, all heuristic mode (pre-anchor artifacts). Snapshot saved to C:/Users/BLACKHAND-CL1/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl for the planned Tier-3 experiment.
+- Baseline measurement taken today (read-only sweep, not committed anywhere in a repo): the perimeter corpus at C:/Users/USERNAME/OneDrive/__projects/perimeter has **655 artifacts, 3,033 citations: 6% fresh, 31% moved, 42% changed, 2% gone, 19% uncertain**, all heuristic mode (pre-anchor artifacts). Snapshot saved to C:/Users/USERNAME/.pi/agent/drift/citation-baseline-perimeter-2026-10-10.jsonl for the planned Tier-3 experiment.
 - This repository's own 9-artifact sweep the same day: 84 citations, 19% fresh, 52% moved — citations rot within hours under active development.
 - Sweep cost: 655 artifacts graded in well under a minute (one Python spawn per artifact); the previous interval's open question about checker cost is answered — no optimization needed.
 
