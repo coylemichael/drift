@@ -2,6 +2,7 @@
   "name": "drift-pi",
   "version": "0.7.0",
   "private": true,
+  "license": "MIT",
   "description": "Portable Drift workflows with Pi-owned lifecycle and artifact publication",
   "type": "module",
   "keywords": [

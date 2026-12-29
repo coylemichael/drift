@@ -280,3 +280,7 @@ explicit skill invocation, damaged-workflow recovery, disabled discovery, and a
 three-handoff chain whose unprofiled final handoff continues once on the model
 in use, then stops. Set `PI_TEST_ACP=/path/to/pi-acp/dist/index.js` to also
 run the installed ACP checks.
+
+## Licence
+
+[MIT](LICENSE).
